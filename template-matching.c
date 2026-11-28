@@ -1,5 +1,6 @@
 #include<stdio.h>
 #include<stdlib.h>
+#include<math.h>
 
 //画像読み込み
 int read_raw(char *name, unsigned char *f)
@@ -82,6 +83,38 @@ void template_matching_sad(unsigned char *f, unsigned char *t, int w, int h, int
     }
 }
 
+//NCC
+void template_matching_ncc(unsigned char *f, unsigned char *t, int w, int h, double *max, int *max_x, int *max_y)
+{
+    int i, j, x, y;
+    double sum_ft, sum_ff, sum_tt, ncc;
+    for(y = 0; y <= 256-h; y++){
+        for(x = 0; x <= 256-w; x++){
+            sum_ft = 0;
+            sum_ff = 0;
+            sum_tt = 0;
+            for(j = 0; j < h; j++){
+                for(i = 0; i < w; i++){
+                    sum_ft += f[(y+j)*256 + (x+i)] * t[j*w + i];
+                    sum_ff += f[(y+j)*256 + (x+i)] * f[(y+j)*256 + (x+i)];
+                    sum_tt += t[j*w + i] * t[j*w + i];
+                }
+            }
+            if(sum_ff*sum_tt == 0){
+                ncc = 0;
+            }
+            else{
+                ncc = sum_ft / sqrt(sum_ff*sum_tt);
+            }
+            if((x == 0 && y == 0) || ncc > *max){
+                *max = ncc;
+                *max_x = x;
+                *max_y = y;
+            }
+        }
+    }
+}
+
 //矩形描画
 void draw_rectangle(unsigned char *f, int x, int y, int w, int h)
 {
@@ -100,6 +133,8 @@ int main(void)
     unsigned char *r = malloc(256*256);
     int i;
     int min, min_x, min_y;
+    double max;
+    int max_x, max_y;
 
     if(f == NULL || t == NULL || r == NULL){
         printf("メモリを確保できません\n");
@@ -196,6 +231,37 @@ int main(void)
     draw_rectangle(r, min_x, min_y, 29, 24);
 
     if(write_raw("sad_result.raw", r, 256*256) != 0){
+        free(f);
+        free(t);
+        free(r);
+        return 1;
+    }
+
+    for(i = 0; i < 256*256; i++){
+        r[i] = f[i];
+    }
+
+    //目
+    extract_template(f, t, 121, 120, 27, 24);
+    template_matching_ncc(f, t, 27, 24, &max, &max_x, &max_y);
+    draw_rectangle(r, max_x, max_y, 27, 24);
+
+    //鼻
+    extract_template(f, t, 141, 139, 21, 26);
+    template_matching_ncc(f, t, 21, 26, &max, &max_x, &max_y);
+    draw_rectangle(r, max_x, max_y, 21, 26);
+
+    //口
+    extract_template(f, t, 129, 169, 35, 18);
+    template_matching_ncc(f, t, 35, 18, &max, &max_x, &max_y);
+    draw_rectangle(r, max_x, max_y, 35, 18);
+
+    //背景
+    extract_template(f, t, 36, 0, 29, 24);
+    template_matching_ncc(f, t, 29, 24, &max, &max_x, &max_y);
+    draw_rectangle(r, max_x, max_y, 29, 24);
+
+    if(write_raw("ncc_result.raw", r, 256*256) != 0){
         free(f);
         free(t);
         free(r);
