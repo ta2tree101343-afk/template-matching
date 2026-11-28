@@ -166,6 +166,32 @@ void template_matching_zncc(unsigned char *f, unsigned char *t, int w, int h, do
     }
 }
 
+//ガウス雑音
+void add_gaussian_noise(unsigned char *f, unsigned char *n)
+{
+    int i, v;
+    double r1, r2, r;
+
+    for(i = 0; i < 256*256; i++){
+        r1 = ((double)rand()+1) / ((double)RAND_MAX+1);
+        r2 = ((double)rand()+1) / ((double)RAND_MAX+1);
+
+        r = sqrt(-2*log(r1)) * cos(2*M_PI*r2);
+        r = r*30 + 30;
+
+        v = (int)round(f[i] + r);
+
+        if(v < 0){
+            v = 0;
+        }
+        if(v > 255){
+            v = 255;
+        }
+
+        n[i] = v;
+    }
+}
+
 //矩形描画
 void draw_rectangle(unsigned char *f, int x, int y, int w, int h)
 {
@@ -182,16 +208,18 @@ int main(void)
     unsigned char *f = malloc(256*256);
     unsigned char *t = malloc(32*32);
     unsigned char *r = malloc(256*256);
+    unsigned char *n = malloc(256*256);
     int i;
     int min, min_x, min_y;
     double max;
     int max_x, max_y;
 
-    if(f == NULL || t == NULL || r == NULL){
+    if(f == NULL || t == NULL || r == NULL || n == NULL){
         printf("メモリを確保できません\n");
         free(f);
         free(t);
         free(r);
+        free(n);
         return 1;
     }
 
@@ -199,6 +227,7 @@ int main(void)
         free(f);
         free(t);
         free(r);
+        free(n);
         return 1;
     }
 
@@ -212,6 +241,7 @@ int main(void)
         free(f);
         free(t);
         free(r);
+        free(n);
         return 1;
     }
     template_matching_ssd(f, t, 27, 24, &min, &min_x, &min_y);
@@ -223,6 +253,7 @@ int main(void)
         free(f);
         free(t);
         free(r);
+        free(n);
         return 1;
     }
     template_matching_ssd(f, t, 21, 26, &min, &min_x, &min_y);
@@ -234,6 +265,7 @@ int main(void)
         free(f);
         free(t);
         free(r);
+        free(n);
         return 1;
     }
     template_matching_ssd(f, t, 35, 18, &min, &min_x, &min_y);
@@ -245,6 +277,7 @@ int main(void)
         free(f);
         free(t);
         free(r);
+        free(n);
         return 1;
     }
     template_matching_ssd(f, t, 29, 24, &min, &min_x, &min_y);
@@ -254,6 +287,7 @@ int main(void)
         free(f);
         free(t);
         free(r);
+        free(n);
         return 1;
     }
 
@@ -285,6 +319,7 @@ int main(void)
         free(f);
         free(t);
         free(r);
+        free(n);
         return 1;
     }
 
@@ -316,6 +351,7 @@ int main(void)
         free(f);
         free(t);
         free(r);
+        free(n);
         return 1;
     }
 
@@ -347,12 +383,152 @@ int main(void)
         free(f);
         free(t);
         free(r);
+        free(n);
+        return 1;
+    }
+
+    srand(0);
+    add_gaussian_noise(f, n);
+    if(write_raw("noisy.raw", n, 256*256) != 0){
+        free(f);
+        free(t);
+        free(r);
+        free(n);
+        return 1;
+    }
+
+    for(i = 0; i < 256*256; i++){
+        r[i] = n[i];
+    }
+
+    //目
+    extract_template(f, t, 121, 120, 27, 24);
+    template_matching_ssd(n, t, 27, 24, &min, &min_x, &min_y);
+    draw_rectangle(r, min_x, min_y, 27, 24);
+
+    //鼻
+    extract_template(f, t, 141, 139, 21, 26);
+    template_matching_ssd(n, t, 21, 26, &min, &min_x, &min_y);
+    draw_rectangle(r, min_x, min_y, 21, 26);
+
+    //口
+    extract_template(f, t, 129, 169, 35, 18);
+    template_matching_ssd(n, t, 35, 18, &min, &min_x, &min_y);
+    draw_rectangle(r, min_x, min_y, 35, 18);
+
+    //背景
+    extract_template(f, t, 36, 0, 29, 24);
+    template_matching_ssd(n, t, 29, 24, &min, &min_x, &min_y);
+    draw_rectangle(r, min_x, min_y, 29, 24);
+
+    if(write_raw("noisy_ssd_result.raw", r, 256*256) != 0){
+        free(f);
+        free(t);
+        free(r);
+        free(n);
+        return 1;
+    }
+
+    for(i = 0; i < 256*256; i++){
+        r[i] = n[i];
+    }
+
+    //目
+    extract_template(f, t, 121, 120, 27, 24);
+    template_matching_sad(n, t, 27, 24, &min, &min_x, &min_y);
+    draw_rectangle(r, min_x, min_y, 27, 24);
+
+    //鼻
+    extract_template(f, t, 141, 139, 21, 26);
+    template_matching_sad(n, t, 21, 26, &min, &min_x, &min_y);
+    draw_rectangle(r, min_x, min_y, 21, 26);
+
+    //口
+    extract_template(f, t, 129, 169, 35, 18);
+    template_matching_sad(n, t, 35, 18, &min, &min_x, &min_y);
+    draw_rectangle(r, min_x, min_y, 35, 18);
+
+    //背景
+    extract_template(f, t, 36, 0, 29, 24);
+    template_matching_sad(n, t, 29, 24, &min, &min_x, &min_y);
+    draw_rectangle(r, min_x, min_y, 29, 24);
+
+    if(write_raw("noisy_sad_result.raw", r, 256*256) != 0){
+        free(f);
+        free(t);
+        free(r);
+        free(n);
+        return 1;
+    }
+
+    for(i = 0; i < 256*256; i++){
+        r[i] = n[i];
+    }
+
+    //目
+    extract_template(f, t, 121, 120, 27, 24);
+    template_matching_ncc(n, t, 27, 24, &max, &max_x, &max_y);
+    draw_rectangle(r, max_x, max_y, 27, 24);
+
+    //鼻
+    extract_template(f, t, 141, 139, 21, 26);
+    template_matching_ncc(n, t, 21, 26, &max, &max_x, &max_y);
+    draw_rectangle(r, max_x, max_y, 21, 26);
+
+    //口
+    extract_template(f, t, 129, 169, 35, 18);
+    template_matching_ncc(n, t, 35, 18, &max, &max_x, &max_y);
+    draw_rectangle(r, max_x, max_y, 35, 18);
+
+    //背景
+    extract_template(f, t, 36, 0, 29, 24);
+    template_matching_ncc(n, t, 29, 24, &max, &max_x, &max_y);
+    draw_rectangle(r, max_x, max_y, 29, 24);
+
+    if(write_raw("noisy_ncc_result.raw", r, 256*256) != 0){
+        free(f);
+        free(t);
+        free(r);
+        free(n);
+        return 1;
+    }
+
+    for(i = 0; i < 256*256; i++){
+        r[i] = n[i];
+    }
+
+    //目
+    extract_template(f, t, 121, 120, 27, 24);
+    template_matching_zncc(n, t, 27, 24, &max, &max_x, &max_y);
+    draw_rectangle(r, max_x, max_y, 27, 24);
+
+    //鼻
+    extract_template(f, t, 141, 139, 21, 26);
+    template_matching_zncc(n, t, 21, 26, &max, &max_x, &max_y);
+    draw_rectangle(r, max_x, max_y, 21, 26);
+
+    //口
+    extract_template(f, t, 129, 169, 35, 18);
+    template_matching_zncc(n, t, 35, 18, &max, &max_x, &max_y);
+    draw_rectangle(r, max_x, max_y, 35, 18);
+
+    //背景
+    extract_template(f, t, 36, 0, 29, 24);
+    template_matching_zncc(n, t, 29, 24, &max, &max_x, &max_y);
+    draw_rectangle(r, max_x, max_y, 29, 24);
+
+    if(write_raw("noisy_zncc_result.raw", r, 256*256) != 0){
+        free(f);
+        free(t);
+        free(r);
+        free(n);
         return 1;
     }
 
     free(f);
     free(t);
     free(r);
+    free(n);
 
     return 0;
 }
