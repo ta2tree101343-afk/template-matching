@@ -181,11 +181,17 @@ int main(void)
         {"gpu_ssd_result.raw", "gpu_sad_result.raw", "gpu_ncc_result.raw", "gpu_zncc_result.raw"},
         {"gpu_noisy_ssd_result.raw", "gpu_noisy_sad_result.raw", "gpu_noisy_ncc_result.raw", "gpu_noisy_zncc_result.raw"}
     };
+    char k_name[2][16] = {"original", "noisy"};
+    char m_name[4][8] = {"SSD", "SAD", "NCC", "ZNCC"};
     int i, j, k, m, x, y, ret;
     int min, min_x, min_y;
     double max;
     int max_x, max_y;
     cudaError_t err;
+    cudaEvent_t start = 0;
+    cudaEvent_t stop = 0;
+    float time_ms;
+    double gpu_time;
 
     if(f == NULL || t == NULL || r == NULL || s == NULL || c == NULL){
         printf("メモリを確保できません\n");
@@ -214,6 +220,26 @@ int main(void)
         return 1;
     }
 
+    if(cudaEventCreate(&start) != cudaSuccess || cudaEventCreate(&stop) != cudaSuccess){
+        printf("イベントを作成できません\n");
+        free(f);
+        free(t);
+        free(r);
+        free(s);
+        free(c);
+        cudaFree(f_d);
+        cudaFree(t_d);
+        cudaFree(s_d);
+        cudaFree(c_d);
+        if(start != 0){
+            cudaEventDestroy(start);
+        }
+        if(stop != 0){
+            cudaEventDestroy(stop);
+        }
+        return 1;
+    }
+
     ret = 0;
 
     //k=0:雑音なし、k=1:雑音あり
@@ -235,6 +261,8 @@ int main(void)
                 r[i] = f[i];
             }
 
+            gpu_time = 0;
+
             for(j = 0; j < 4; j++){
                 if(read_raw(t_name[j], t, w[j]*h[j]) != 0){
                     ret = 1;
@@ -251,6 +279,13 @@ int main(void)
                 dim3 block(16, 16);
                 dim3 grid((257-w[j]+15)/16, (257-h[j]+15)/16);
 
+                err = cudaEventRecord(start, 0);
+                if(err != cudaSuccess){
+                    printf("イベントを記録できません: %s\n", cudaGetErrorString(err));
+                    ret = 1;
+                    break;
+                }
+
                 if(m == 0){
                     template_matching_ssd<<<grid, block>>>(f_d, t_d, w[j], h[j], s_d);
                 }
@@ -262,6 +297,12 @@ int main(void)
                 }
                 else{
                     template_matching_zncc<<<grid, block>>>(f_d, t_d, w[j], h[j], c_d);
+                }
+                err = cudaEventRecord(stop, 0);
+                if(err != cudaSuccess){
+                    printf("イベントを記録できません: %s\n", cudaGetErrorString(err));
+                    ret = 1;
+                    break;
                 }
                 err = cudaGetLastError();
                 if(err != cudaSuccess){
@@ -275,6 +316,19 @@ int main(void)
                     ret = 1;
                     break;
                 }
+                err = cudaEventSynchronize(stop);
+                if(err != cudaSuccess){
+                    printf("イベントを同期できません: %s\n", cudaGetErrorString(err));
+                    ret = 1;
+                    break;
+                }
+                err = cudaEventElapsedTime(&time_ms, start, stop);
+                if(err != cudaSuccess){
+                    printf("処理時間を取得できません: %s\n", cudaGetErrorString(err));
+                    ret = 1;
+                    break;
+                }
+                gpu_time += time_ms / 1000.0;
 
                 if(m < 2){
                     err = cudaMemcpy(s, s_d, 256*256*sizeof(int), cudaMemcpyDeviceToHost);
@@ -317,6 +371,11 @@ int main(void)
                 break;
             }
 
+            if(k == 1 && m == 0){
+                printf("\n");
+            }
+            printf("%s (%s): %f s\n", m_name[m], k_name[k], gpu_time);
+
             if(write_raw(out_name[k][m], r, 256*256) != 0){
                 ret = 1;
                 break;
@@ -336,5 +395,7 @@ int main(void)
     cudaFree(t_d);
     cudaFree(s_d);
     cudaFree(c_d);
+    cudaEventDestroy(start);
+    cudaEventDestroy(stop);
     return ret;
 }
