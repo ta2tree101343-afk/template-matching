@@ -56,11 +56,6 @@ int main(void)
         return 1;
     }
 
-    printf("読み込み成功: lenna_uchar_256-256.raw\n");
-    printf("画像サイズ: 256 x 256\n");
-    printf("読み込みバイト数: %d バイト\n", 256*256);
-    printf("左上画素値: %d\n", f[0]);
-
     //目
     extract_template(f, t, 121, 120, 27, 24);
     if(write_raw("eye.raw", t, 27*24) != 0){
@@ -68,7 +63,6 @@ int main(void)
         free(t);
         return 1;
     }
-    printf("テンプレート保存: eye.raw (%d バイト)\n", 27*24);
 
     //鼻
     extract_template(f, t, 141, 139, 21, 26);
@@ -77,7 +71,6 @@ int main(void)
         free(t);
         return 1;
     }
-    printf("テンプレート保存: nose.raw (%d バイト)\n", 21*26);
 
     //口
     extract_template(f, t, 129, 169, 35, 18);
@@ -86,7 +79,6 @@ int main(void)
         free(t);
         return 1;
     }
-    printf("テンプレート保存: mouth.raw (%d バイト)\n", 35*18);
 
     //背景
     extract_template(f, t, 36, 0, 29, 24);
@@ -95,7 +87,6 @@ int main(void)
         free(t);
         return 1;
     }
-    printf("テンプレート保存: background.raw (%d バイト)\n", 29*24);
 
     free(f);
     free(t);
