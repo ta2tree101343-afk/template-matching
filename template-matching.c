@@ -115,6 +115,57 @@ void template_matching_ncc(unsigned char *f, unsigned char *t, int w, int h, dou
     }
 }
 
+//ZNCC
+void template_matching_zncc(unsigned char *f, unsigned char *t, int w, int h, double *max, int *max_x, int *max_y)
+{
+    int i, j, x, y;
+    double mean_f, mean_t, df, dt, sum_ft, sum_ff, sum_tt, zncc;
+
+    mean_t = 0;
+    for(j = 0; j < h; j++){
+        for(i = 0; i < w; i++){
+            mean_t += t[j*w + i];
+        }
+    }
+    mean_t = mean_t / (w*h);
+
+    for(y = 0; y <= 256-h; y++){
+        for(x = 0; x <= 256-w; x++){
+            mean_f = 0;
+            for(j = 0; j < h; j++){
+                for(i = 0; i < w; i++){
+                    mean_f += f[(y+j)*256 + (x+i)];
+                }
+            }
+            mean_f = mean_f / (w*h);
+
+            sum_ft = 0;
+            sum_ff = 0;
+            sum_tt = 0;
+            for(j = 0; j < h; j++){
+                for(i = 0; i < w; i++){
+                    df = f[(y+j)*256 + (x+i)] - mean_f;
+                    dt = t[j*w + i] - mean_t;
+                    sum_ft += df*dt;
+                    sum_ff += df*df;
+                    sum_tt += dt*dt;
+                }
+            }
+            if(sum_ff*sum_tt == 0){
+                zncc = 0;
+            }
+            else{
+                zncc = sum_ft / sqrt(sum_ff*sum_tt);
+            }
+            if((x == 0 && y == 0) || zncc > *max){
+                *max = zncc;
+                *max_x = x;
+                *max_y = y;
+            }
+        }
+    }
+}
+
 //矩形描画
 void draw_rectangle(unsigned char *f, int x, int y, int w, int h)
 {
@@ -262,6 +313,37 @@ int main(void)
     draw_rectangle(r, max_x, max_y, 29, 24);
 
     if(write_raw("ncc_result.raw", r, 256*256) != 0){
+        free(f);
+        free(t);
+        free(r);
+        return 1;
+    }
+
+    for(i = 0; i < 256*256; i++){
+        r[i] = f[i];
+    }
+
+    //目
+    extract_template(f, t, 121, 120, 27, 24);
+    template_matching_zncc(f, t, 27, 24, &max, &max_x, &max_y);
+    draw_rectangle(r, max_x, max_y, 27, 24);
+
+    //鼻
+    extract_template(f, t, 141, 139, 21, 26);
+    template_matching_zncc(f, t, 21, 26, &max, &max_x, &max_y);
+    draw_rectangle(r, max_x, max_y, 21, 26);
+
+    //口
+    extract_template(f, t, 129, 169, 35, 18);
+    template_matching_zncc(f, t, 35, 18, &max, &max_x, &max_y);
+    draw_rectangle(r, max_x, max_y, 35, 18);
+
+    //背景
+    extract_template(f, t, 36, 0, 29, 24);
+    template_matching_zncc(f, t, 29, 24, &max, &max_x, &max_y);
+    draw_rectangle(r, max_x, max_y, 29, 24);
+
+    if(write_raw("zncc_result.raw", r, 256*256) != 0){
         free(f);
         free(t);
         free(r);
