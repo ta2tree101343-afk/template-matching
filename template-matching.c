@@ -38,10 +38,33 @@ int write_raw(char *name, unsigned char *f, int size)
     return 0;
 }
 
+//SSD
+void template_matching_ssd(unsigned char *f, unsigned char *t, int w, int h, int *min, int *min_x, int *min_y)
+{
+    int i, j, x, y, d, sum;
+    for(y = 0; y <= 256-h; y++){
+        for(x = 0; x <= 256-w; x++){
+            sum = 0;
+            for(j = 0; j < h; j++){
+                for(i = 0; i < w; i++){
+                    d = f[(y+j)*256 + (x+i)] - t[j*w + i];
+                    sum += d*d;
+                }
+            }
+            if((x == 0 && y == 0) || sum < *min){
+                *min = sum;
+                *min_x = x;
+                *min_y = y;
+            }
+        }
+    }
+}
+
 int main(void)
 {
     unsigned char *f = malloc(256*256);
     unsigned char *t = malloc(32*32);
+    int min, min_x, min_y;
 
     if(f == NULL || t == NULL){
         printf("メモリを確保できません\n");
@@ -63,6 +86,7 @@ int main(void)
         free(t);
         return 1;
     }
+    template_matching_ssd(f, t, 27, 24, &min, &min_x, &min_y);
 
     //鼻
     extract_template(f, t, 141, 139, 21, 26);
@@ -71,6 +95,7 @@ int main(void)
         free(t);
         return 1;
     }
+    template_matching_ssd(f, t, 21, 26, &min, &min_x, &min_y);
 
     //口
     extract_template(f, t, 129, 169, 35, 18);
@@ -79,6 +104,7 @@ int main(void)
         free(t);
         return 1;
     }
+    template_matching_ssd(f, t, 35, 18, &min, &min_x, &min_y);
 
     //背景
     extract_template(f, t, 36, 0, 29, 24);
@@ -87,6 +113,7 @@ int main(void)
         free(t);
         return 1;
     }
+    template_matching_ssd(f, t, 29, 24, &min, &min_x, &min_y);
 
     free(f);
     free(t);
