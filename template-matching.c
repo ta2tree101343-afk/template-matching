@@ -1,6 +1,7 @@
 #include<stdio.h>
 #include<stdlib.h>
 #include<math.h>
+#include<time.h>
 
 //画像読み込み
 int read_raw(char *name, unsigned char *f)
@@ -213,6 +214,8 @@ int main(void)
     int min, min_x, min_y;
     double max;
     int max_x, max_y;
+    clock_t start, end;
+    double cpu_time;
 
     if(f == NULL || t == NULL || r == NULL || n == NULL){
         printf("メモリを確保できません\n");
@@ -235,6 +238,8 @@ int main(void)
         r[i] = f[i];
     }
 
+    cpu_time = 0;
+
     //目
     extract_template(f, t, 121, 120, 27, 24);
     if(write_raw("eye.raw", t, 27*24) != 0){
@@ -244,7 +249,10 @@ int main(void)
         free(n);
         return 1;
     }
+    start = clock();
     template_matching_ssd(f, t, 27, 24, &min, &min_x, &min_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, min_x, min_y, 27, 24);
 
     //鼻
@@ -256,7 +264,10 @@ int main(void)
         free(n);
         return 1;
     }
+    start = clock();
     template_matching_ssd(f, t, 21, 26, &min, &min_x, &min_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, min_x, min_y, 21, 26);
 
     //口
@@ -268,7 +279,10 @@ int main(void)
         free(n);
         return 1;
     }
+    start = clock();
     template_matching_ssd(f, t, 35, 18, &min, &min_x, &min_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, min_x, min_y, 35, 18);
 
     //背景
@@ -280,8 +294,13 @@ int main(void)
         free(n);
         return 1;
     }
+    start = clock();
     template_matching_ssd(f, t, 29, 24, &min, &min_x, &min_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, min_x, min_y, 29, 24);
+
+    printf("SSD (original): %f s\n", cpu_time);
 
     if(write_raw("ssd_result.raw", r, 256*256) != 0){
         free(f);
@@ -295,25 +314,41 @@ int main(void)
         r[i] = f[i];
     }
 
+    cpu_time = 0;
+
     //目
     extract_template(f, t, 121, 120, 27, 24);
+    start = clock();
     template_matching_sad(f, t, 27, 24, &min, &min_x, &min_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, min_x, min_y, 27, 24);
 
     //鼻
     extract_template(f, t, 141, 139, 21, 26);
+    start = clock();
     template_matching_sad(f, t, 21, 26, &min, &min_x, &min_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, min_x, min_y, 21, 26);
 
     //口
     extract_template(f, t, 129, 169, 35, 18);
+    start = clock();
     template_matching_sad(f, t, 35, 18, &min, &min_x, &min_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, min_x, min_y, 35, 18);
 
     //背景
     extract_template(f, t, 36, 0, 29, 24);
+    start = clock();
     template_matching_sad(f, t, 29, 24, &min, &min_x, &min_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, min_x, min_y, 29, 24);
+
+    printf("SAD (original): %f s\n", cpu_time);
 
     if(write_raw("sad_result.raw", r, 256*256) != 0){
         free(f);
@@ -327,25 +362,41 @@ int main(void)
         r[i] = f[i];
     }
 
+    cpu_time = 0;
+
     //目
     extract_template(f, t, 121, 120, 27, 24);
+    start = clock();
     template_matching_ncc(f, t, 27, 24, &max, &max_x, &max_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, max_x, max_y, 27, 24);
 
     //鼻
     extract_template(f, t, 141, 139, 21, 26);
+    start = clock();
     template_matching_ncc(f, t, 21, 26, &max, &max_x, &max_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, max_x, max_y, 21, 26);
 
     //口
     extract_template(f, t, 129, 169, 35, 18);
+    start = clock();
     template_matching_ncc(f, t, 35, 18, &max, &max_x, &max_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, max_x, max_y, 35, 18);
 
     //背景
     extract_template(f, t, 36, 0, 29, 24);
+    start = clock();
     template_matching_ncc(f, t, 29, 24, &max, &max_x, &max_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, max_x, max_y, 29, 24);
+
+    printf("NCC (original): %f s\n", cpu_time);
 
     if(write_raw("ncc_result.raw", r, 256*256) != 0){
         free(f);
@@ -359,25 +410,41 @@ int main(void)
         r[i] = f[i];
     }
 
+    cpu_time = 0;
+
     //目
     extract_template(f, t, 121, 120, 27, 24);
+    start = clock();
     template_matching_zncc(f, t, 27, 24, &max, &max_x, &max_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, max_x, max_y, 27, 24);
 
     //鼻
     extract_template(f, t, 141, 139, 21, 26);
+    start = clock();
     template_matching_zncc(f, t, 21, 26, &max, &max_x, &max_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, max_x, max_y, 21, 26);
 
     //口
     extract_template(f, t, 129, 169, 35, 18);
+    start = clock();
     template_matching_zncc(f, t, 35, 18, &max, &max_x, &max_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, max_x, max_y, 35, 18);
 
     //背景
     extract_template(f, t, 36, 0, 29, 24);
+    start = clock();
     template_matching_zncc(f, t, 29, 24, &max, &max_x, &max_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, max_x, max_y, 29, 24);
+
+    printf("ZNCC (original): %f s\n", cpu_time);
 
     if(write_raw("zncc_result.raw", r, 256*256) != 0){
         free(f);
@@ -401,25 +468,41 @@ int main(void)
         r[i] = n[i];
     }
 
+    cpu_time = 0;
+
     //目
     extract_template(f, t, 121, 120, 27, 24);
+    start = clock();
     template_matching_ssd(n, t, 27, 24, &min, &min_x, &min_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, min_x, min_y, 27, 24);
 
     //鼻
     extract_template(f, t, 141, 139, 21, 26);
+    start = clock();
     template_matching_ssd(n, t, 21, 26, &min, &min_x, &min_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, min_x, min_y, 21, 26);
 
     //口
     extract_template(f, t, 129, 169, 35, 18);
+    start = clock();
     template_matching_ssd(n, t, 35, 18, &min, &min_x, &min_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, min_x, min_y, 35, 18);
 
     //背景
     extract_template(f, t, 36, 0, 29, 24);
+    start = clock();
     template_matching_ssd(n, t, 29, 24, &min, &min_x, &min_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, min_x, min_y, 29, 24);
+
+    printf("\nSSD (noisy): %f s\n", cpu_time);
 
     if(write_raw("noisy_ssd_result.raw", r, 256*256) != 0){
         free(f);
@@ -433,25 +516,41 @@ int main(void)
         r[i] = n[i];
     }
 
+    cpu_time = 0;
+
     //目
     extract_template(f, t, 121, 120, 27, 24);
+    start = clock();
     template_matching_sad(n, t, 27, 24, &min, &min_x, &min_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, min_x, min_y, 27, 24);
 
     //鼻
     extract_template(f, t, 141, 139, 21, 26);
+    start = clock();
     template_matching_sad(n, t, 21, 26, &min, &min_x, &min_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, min_x, min_y, 21, 26);
 
     //口
     extract_template(f, t, 129, 169, 35, 18);
+    start = clock();
     template_matching_sad(n, t, 35, 18, &min, &min_x, &min_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, min_x, min_y, 35, 18);
 
     //背景
     extract_template(f, t, 36, 0, 29, 24);
+    start = clock();
     template_matching_sad(n, t, 29, 24, &min, &min_x, &min_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, min_x, min_y, 29, 24);
+
+    printf("SAD (noisy): %f s\n", cpu_time);
 
     if(write_raw("noisy_sad_result.raw", r, 256*256) != 0){
         free(f);
@@ -465,25 +564,41 @@ int main(void)
         r[i] = n[i];
     }
 
+    cpu_time = 0;
+
     //目
     extract_template(f, t, 121, 120, 27, 24);
+    start = clock();
     template_matching_ncc(n, t, 27, 24, &max, &max_x, &max_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, max_x, max_y, 27, 24);
 
     //鼻
     extract_template(f, t, 141, 139, 21, 26);
+    start = clock();
     template_matching_ncc(n, t, 21, 26, &max, &max_x, &max_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, max_x, max_y, 21, 26);
 
     //口
     extract_template(f, t, 129, 169, 35, 18);
+    start = clock();
     template_matching_ncc(n, t, 35, 18, &max, &max_x, &max_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, max_x, max_y, 35, 18);
 
     //背景
     extract_template(f, t, 36, 0, 29, 24);
+    start = clock();
     template_matching_ncc(n, t, 29, 24, &max, &max_x, &max_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, max_x, max_y, 29, 24);
+
+    printf("NCC (noisy): %f s\n", cpu_time);
 
     if(write_raw("noisy_ncc_result.raw", r, 256*256) != 0){
         free(f);
@@ -497,25 +612,41 @@ int main(void)
         r[i] = n[i];
     }
 
+    cpu_time = 0;
+
     //目
     extract_template(f, t, 121, 120, 27, 24);
+    start = clock();
     template_matching_zncc(n, t, 27, 24, &max, &max_x, &max_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, max_x, max_y, 27, 24);
 
     //鼻
     extract_template(f, t, 141, 139, 21, 26);
+    start = clock();
     template_matching_zncc(n, t, 21, 26, &max, &max_x, &max_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, max_x, max_y, 21, 26);
 
     //口
     extract_template(f, t, 129, 169, 35, 18);
+    start = clock();
     template_matching_zncc(n, t, 35, 18, &max, &max_x, &max_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, max_x, max_y, 35, 18);
 
     //背景
     extract_template(f, t, 36, 0, 29, 24);
+    start = clock();
     template_matching_zncc(n, t, 29, 24, &max, &max_x, &max_y);
+    end = clock();
+    cpu_time += (double)(end-start) / CLOCKS_PER_SEC;
     draw_rectangle(r, max_x, max_y, 29, 24);
+
+    printf("ZNCC (noisy): %f s\n", cpu_time);
 
     if(write_raw("noisy_zncc_result.raw", r, 256*256) != 0){
         free(f);
