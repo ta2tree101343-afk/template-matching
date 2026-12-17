@@ -163,11 +163,11 @@ void draw_rectangle(unsigned char *f, int x, int y, int w, int h)
     }
 }
 
-int main(void)
+int main(int argc, char *argv[])
 {
-    unsigned char *f = (unsigned char *)malloc(256*256);
-    unsigned char *t = (unsigned char *)malloc(32*32);
-    unsigned char *r = (unsigned char *)malloc(256*256);
+    unsigned char *f;
+    unsigned char *t;
+    unsigned char *r;
     unsigned char *f_d = 0;
     unsigned char *t_d = 0;
     int *s_d = 0;
@@ -194,7 +194,26 @@ int main(void)
     cudaEvent_t stop = 0;
     float time_ms;
     double gpu_time;
+    int block_size = 16;
+    long v;
+    char *endp;
 
+    if(argc > 2){
+        printf("引数が多すぎます\n");
+        return 1;
+    }
+    if(argc == 2){
+        v = strtol(argv[1], &endp, 10);
+        if(endp == argv[1] || *endp != '\0' || v < 1 || v > 32){
+            printf("ブロックサイズには1〜32の整数を指定してください\n");
+            return 1;
+        }
+        block_size = (int)v;
+    }
+
+    f = (unsigned char *)malloc(256*256);
+    t = (unsigned char *)malloc(32*32);
+    r = (unsigned char *)malloc(256*256);
     if(f == NULL || t == NULL || r == NULL){
         printf("メモリを確保できません\n");
         free(f);
@@ -305,9 +324,12 @@ int main(void)
                     break;
                 }
 
-                //探索位置の数(257-w, 257-h)を16で切り上げた数のブロックを用意
-                dim3 block(16, 16);
-                dim3 grid((257-w[j]+15)/16, (257-h[j]+15)/16);
+                //探索位置の数(257-w, 257-h)をblock_sizeで切り上げた数のブロックを用意
+                dim3 block(block_size, block_size);
+                dim3 grid(
+                    (257-w[j]+block_size-1)/block_size,
+                    (257-h[j]+block_size-1)/block_size
+                );
                 n = (257-w[j])*(257-h[j]);
 
                 err = cudaEventRecord(start, 0);
