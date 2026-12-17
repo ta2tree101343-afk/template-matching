@@ -18,3 +18,9 @@
 
 # VS Code
 .vscode/
+
+# GPU使用状況の記録
+gpu_block_status_*.txt
+
+# CPU版の比較用画像
+cpu_reference/

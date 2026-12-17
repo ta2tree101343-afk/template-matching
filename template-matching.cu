@@ -204,8 +204,9 @@ int main(int argc, char *argv[])
     }
     if(argc == 2){
         v = strtol(argv[1], &endp, 10);
-        if(endp == argv[1] || *endp != '\0' || v < 1 || v > 32){
-            printf("ブロックサイズには1〜32の整数を指定してください\n");
+        if(endp == argv[1] || *endp != '\0'
+            || (v != 1 && v != 2 && v != 4 && v != 8 && v != 16 && v != 32)){
+            printf("ブロックサイズには1, 2, 4, 8, 16, 32のいずれかを指定してください\n");
             return 1;
         }
         block_size = (int)v;
@@ -324,11 +325,11 @@ int main(int argc, char *argv[])
                     break;
                 }
 
-                //探索位置の数(257-w, 257-h)をblock_sizeで切り上げた数のブロックを用意
+                //画像サイズ256×256をblock_sizeで割った数のブロックを用意(総スレッド数65,536)
                 dim3 block(block_size, block_size);
                 dim3 grid(
-                    (257-w[j]+block_size-1)/block_size,
-                    (257-h[j]+block_size-1)/block_size
+                    256/block_size,
+                    256/block_size
                 );
                 n = (257-w[j])*(257-h[j]);
 
