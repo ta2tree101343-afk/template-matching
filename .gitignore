@@ -1,0 +1,20 @@
+# RAW画像
+*.raw
+
+# 処理時間の測定ログ
+*_runs*.txt
+
+# 実行ファイル
+/template-matching
+/template-matching-gpu
+
+# コンパイル生成物
+*.o
+*.out
+*.exe
+
+# macOS
+.DS_Store
+
+# VS Code
+.vscode/
