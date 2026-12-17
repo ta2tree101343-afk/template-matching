@@ -2,6 +2,7 @@
 #include<stdlib.h>
 #include<math.h>
 #include<cuda_runtime.h>
+#include<cub/cub.cuh>
 
 //画像読み込み
 int read_raw(char *name, unsigned char *f, int size)
@@ -47,7 +48,7 @@ __global__ void template_matching_ssd(unsigned char *f, unsigned char *t, int w,
             sum += d*d;
         }
     }
-    s[y*256 + x] = sum;
+    s[y*(257-w) + x] = sum;
 }
 
 //SAD
@@ -68,7 +69,7 @@ __global__ void template_matching_sad(unsigned char *f, unsigned char *t, int w,
             sum += abs(d);
         }
     }
-    s[y*256 + x] = sum;
+    s[y*(257-w) + x] = sum;
 }
 
 //NCC
@@ -99,7 +100,7 @@ __global__ void template_matching_ncc(unsigned char *f, unsigned char *t, int w,
     else{
         ncc = sum_ft / sqrt(sum_ff*sum_tt);
     }
-    c[y*256 + x] = ncc;
+    c[y*(257-w) + x] = ncc;
 }
 
 //ZNCC
@@ -148,7 +149,7 @@ __global__ void template_matching_zncc(unsigned char *f, unsigned char *t, int w
     else{
         zncc = sum_ft / sqrt(sum_ff*sum_tt);
     }
-    c[y*256 + x] = zncc;
+    c[y*(257-w) + x] = zncc;
 }
 
 //矩形描画
@@ -167,12 +168,16 @@ int main(void)
     unsigned char *f = (unsigned char *)malloc(256*256);
     unsigned char *t = (unsigned char *)malloc(32*32);
     unsigned char *r = (unsigned char *)malloc(256*256);
-    int *s = (int *)malloc(256*256*sizeof(int));
-    double *c = (double *)malloc(256*256*sizeof(double));
     unsigned char *f_d = 0;
     unsigned char *t_d = 0;
     int *s_d = 0;
     double *c_d = 0;
+    cub::KeyValuePair<int, int> *smin_d = 0;
+    cub::KeyValuePair<int, double> *cmax_d = 0;
+    cub::KeyValuePair<int, int> smin;
+    cub::KeyValuePair<int, double> cmax;
+    void *temp_d = 0;
+    size_t temp_bytes, bytes;
     char in_name[2][32] = {"lenna_uchar_256-256.raw", "noisy.raw"};
     char t_name[4][32] = {"eye.raw", "nose.raw", "mouth.raw", "background.raw"};
     int w[4] = {27, 21, 35, 29};
@@ -183,40 +188,37 @@ int main(void)
     };
     char k_name[2][16] = {"original", "noisy"};
     char m_name[4][8] = {"SSD", "SAD", "NCC", "ZNCC"};
-    int i, j, k, m, x, y, ret;
-    int min, min_x, min_y;
-    double max;
-    int max_x, max_y;
+    int i, j, k, m, n, x, y, ret;
     cudaError_t err;
     cudaEvent_t start = 0;
     cudaEvent_t stop = 0;
     float time_ms;
     double gpu_time;
 
-    if(f == NULL || t == NULL || r == NULL || s == NULL || c == NULL){
+    if(f == NULL || t == NULL || r == NULL){
         printf("メモリを確保できません\n");
         free(f);
         free(t);
         free(r);
-        free(s);
-        free(c);
         return 1;
     }
 
     if(cudaMalloc((void **)&f_d, 256*256) != cudaSuccess
         || cudaMalloc((void **)&t_d, 32*32) != cudaSuccess
         || cudaMalloc((void **)&s_d, 256*256*sizeof(int)) != cudaSuccess
-        || cudaMalloc((void **)&c_d, 256*256*sizeof(double)) != cudaSuccess){
+        || cudaMalloc((void **)&c_d, 256*256*sizeof(double)) != cudaSuccess
+        || cudaMalloc((void **)&smin_d, sizeof(cub::KeyValuePair<int, int>)) != cudaSuccess
+        || cudaMalloc((void **)&cmax_d, sizeof(cub::KeyValuePair<int, double>)) != cudaSuccess){
         printf("GPUメモリを確保できません\n");
         free(f);
         free(t);
         free(r);
-        free(s);
-        free(c);
         cudaFree(f_d);
         cudaFree(t_d);
         cudaFree(s_d);
         cudaFree(c_d);
+        cudaFree(smin_d);
+        cudaFree(cmax_d);
         return 1;
     }
 
@@ -225,12 +227,12 @@ int main(void)
         free(f);
         free(t);
         free(r);
-        free(s);
-        free(c);
         cudaFree(f_d);
         cudaFree(t_d);
         cudaFree(s_d);
         cudaFree(c_d);
+        cudaFree(smin_d);
+        cudaFree(cmax_d);
         if(start != 0){
             cudaEventDestroy(start);
         }
@@ -242,8 +244,36 @@ int main(void)
 
     ret = 0;
 
+    //CUBの一時メモリは4テンプレートで必要な最大量を計測前に確保
+    temp_bytes = 0;
+    for(j = 0; j < 4; j++){
+        n = (257-w[j])*(257-h[j]);
+        err = cub::DeviceReduce::ArgMin(NULL, bytes, s_d, smin_d, n);
+        if(err != cudaSuccess){
+            printf("一時メモリの容量を取得できません: %s\n", cudaGetErrorString(err));
+            ret = 1;
+            break;
+        }
+        if(bytes > temp_bytes){
+            temp_bytes = bytes;
+        }
+        err = cub::DeviceReduce::ArgMax(NULL, bytes, c_d, cmax_d, n);
+        if(err != cudaSuccess){
+            printf("一時メモリの容量を取得できません: %s\n", cudaGetErrorString(err));
+            ret = 1;
+            break;
+        }
+        if(bytes > temp_bytes){
+            temp_bytes = bytes;
+        }
+    }
+    if(ret == 0 && cudaMalloc(&temp_d, temp_bytes) != cudaSuccess){
+        printf("GPUメモリを確保できません\n");
+        ret = 1;
+    }
+
     //k=0:雑音なし、k=1:雑音あり
-    for(k = 0; k < 2; k++){
+    for(k = 0; k < 2 && ret == 0; k++){
         if(read_raw(in_name[k], f, 256*256) != 0){
             ret = 1;
             break;
@@ -278,6 +308,7 @@ int main(void)
                 //探索位置の数(257-w, 257-h)を16で切り上げた数のブロックを用意
                 dim3 block(16, 16);
                 dim3 grid((257-w[j]+15)/16, (257-h[j]+15)/16);
+                n = (257-w[j])*(257-h[j]);
 
                 err = cudaEventRecord(start, 0);
                 if(err != cudaSuccess){
@@ -298,15 +329,29 @@ int main(void)
                 else{
                     template_matching_zncc<<<grid, block>>>(f_d, t_d, w[j], h[j], c_d);
                 }
-                err = cudaEventRecord(stop, 0);
-                if(err != cudaSuccess){
-                    printf("イベントを記録できません: %s\n", cudaGetErrorString(err));
-                    ret = 1;
-                    break;
-                }
                 err = cudaGetLastError();
                 if(err != cudaSuccess){
                     printf("カーネルを実行できません: %s\n", cudaGetErrorString(err));
+                    ret = 1;
+                    break;
+                }
+
+                //同じ値の場合はCUBが添字の小さい方(左上から最初の位置)を選ぶ
+                if(m < 2){
+                    err = cub::DeviceReduce::ArgMin(temp_d, temp_bytes, s_d, smin_d, n);
+                }
+                else{
+                    err = cub::DeviceReduce::ArgMax(temp_d, temp_bytes, c_d, cmax_d, n);
+                }
+                if(err != cudaSuccess){
+                    printf("最適座標を探索できません: %s\n", cudaGetErrorString(err));
+                    ret = 1;
+                    break;
+                }
+
+                err = cudaEventRecord(stop, 0);
+                if(err != cudaSuccess){
+                    printf("イベントを記録できません: %s\n", cudaGetErrorString(err));
                     ret = 1;
                     break;
                 }
@@ -331,41 +376,21 @@ int main(void)
                 gpu_time += time_ms / 1000.0;
 
                 if(m < 2){
-                    err = cudaMemcpy(s, s_d, 256*256*sizeof(int), cudaMemcpyDeviceToHost);
-                    if(err != cudaSuccess){
-                        printf("データを転送できません: %s\n", cudaGetErrorString(err));
-                        ret = 1;
-                        break;
-                    }
-                    for(y = 0; y <= 256-h[j]; y++){
-                        for(x = 0; x <= 256-w[j]; x++){
-                            if((x == 0 && y == 0) || s[y*256 + x] < min){
-                                min = s[y*256 + x];
-                                min_x = x;
-                                min_y = y;
-                            }
-                        }
-                    }
-                    draw_rectangle(r, min_x, min_y, w[j], h[j]);
+                    err = cudaMemcpy(&smin, smin_d, sizeof(cub::KeyValuePair<int, int>), cudaMemcpyDeviceToHost);
+                    i = smin.key;
                 }
                 else{
-                    err = cudaMemcpy(c, c_d, 256*256*sizeof(double), cudaMemcpyDeviceToHost);
-                    if(err != cudaSuccess){
-                        printf("データを転送できません: %s\n", cudaGetErrorString(err));
-                        ret = 1;
-                        break;
-                    }
-                    for(y = 0; y <= 256-h[j]; y++){
-                        for(x = 0; x <= 256-w[j]; x++){
-                            if((x == 0 && y == 0) || c[y*256 + x] > max){
-                                max = c[y*256 + x];
-                                max_x = x;
-                                max_y = y;
-                            }
-                        }
-                    }
-                    draw_rectangle(r, max_x, max_y, w[j], h[j]);
+                    err = cudaMemcpy(&cmax, cmax_d, sizeof(cub::KeyValuePair<int, double>), cudaMemcpyDeviceToHost);
+                    i = cmax.key;
                 }
+                if(err != cudaSuccess){
+                    printf("データを転送できません: %s\n", cudaGetErrorString(err));
+                    ret = 1;
+                    break;
+                }
+                x = i % (257-w[j]);
+                y = i / (257-w[j]);
+                draw_rectangle(r, x, y, w[j], h[j]);
             }
             if(ret != 0){
                 break;
@@ -389,12 +414,13 @@ int main(void)
     free(f);
     free(t);
     free(r);
-    free(s);
-    free(c);
     cudaFree(f_d);
     cudaFree(t_d);
     cudaFree(s_d);
     cudaFree(c_d);
+    cudaFree(smin_d);
+    cudaFree(cmax_d);
+    cudaFree(temp_d);
     cudaEventDestroy(start);
     cudaEventDestroy(stop);
     return ret;
